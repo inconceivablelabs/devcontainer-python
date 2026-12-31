@@ -4,11 +4,11 @@ Shared development container image for Python projects with Claude Code, Node.js
 
 ## What's Included
 
-- Python 3.12 (Debian Bookworm)
+- Python 3.12 (Debian 13 "trixie")
 - Node.js 22.x LTS
 - Claude Code (native installer)
 - Beads task tracking (`bd`) with Dolt backend
-- Dolt v1.82.6 (version-controlled SQL database)
+- Dolt (version-controlled SQL database; pinned to match the dev-services server)
 - AWS CLI v2
 - rbw (unofficial Bitwarden CLI) for secrets management
 - Databricks CLI (Go binary pinned by version and SHA256; auth state persists via core's `python-dev-databricks-config` volume; see [Databricks CLI](#databricks-cli))
