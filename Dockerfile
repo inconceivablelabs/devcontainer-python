@@ -78,7 +78,7 @@ RUN curl -fsSL "https://github.com/duckdb/duckdb/releases/download/v${DUCKDB_VER
 # Install Databricks CLI (the Go binary from github.com/databricks/cli, NOT the legacy
 # PyPI databricks-cli). Auth state persists across rebuilds via core's
 # python-dev-databricks-config volume + DATABRICKS_CONFIG_FILE (added in core 1.5.0, dc-1li).
-ARG DATABRICKS_CLI_VERSION=1.18.0
+ARG DATABRICKS_CLI_VERSION=1.34.0
 RUN curl -fsSL "https://github.com/databricks/cli/releases/download/v${DATABRICKS_CLI_VERSION}/databricks_cli_${DATABRICKS_CLI_VERSION}_linux_amd64.tar.gz" \
     | tar -xz -C /usr/local/bin/ databricks \
     && chmod +x /usr/local/bin/databricks
