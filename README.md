@@ -11,7 +11,7 @@ Shared development container image for Python projects with Claude Code, Node.js
 - Dolt v1.82.6 (version-controlled SQL database)
 - AWS CLI v2
 - rbw (unofficial Bitwarden CLI) for secrets management
-- Databricks CLI (pinned Go binary; auth state persists via core's `python-dev-databricks-config` volume)
+- Databricks CLI (Go binary pinned by version and SHA256; auth state persists via core's `python-dev-databricks-config` volume; see [Databricks CLI](#databricks-cli))
 - Common Python tools: poetry, pipx, ruff, pyright, pre-commit, pytest, httpx, pydantic
 - Bun v1.3.14 (JS runtime/package manager; required by bun-based Claude Code plugins, e.g. telegram)
 - Serena (LSP-based symbol retrieval/refactor MCP server, via pipx)
@@ -156,6 +156,73 @@ kill $(cat /home/vscode/.dolt-server/sql-server.pid)
 ## Serena
 
 [Serena](https://github.com/oraios/serena) is an LSP-based MCP server for symbol-level code retrieval and refactoring, baked into the base image via `pipx` (pinned `SERENA_VERSION`; `uv` is its runtime dep for launching language servers). On container create, `postCreateCommand` runs `serena init` (idempotent global config) and registers Serena as an MCP server at **local scope** pinned to the single workspace (`claude mcp add serena --scope local -- serena start-mcp-server --context ide-assistant --project "$PWD"`). The symbol index warms lazily on first use. In the multi-project claude-remote host, Serena is NOT registered globally; activate it per-codebase on demand with `.devcontainer/new-serena-project.sh <path> [--index]`.
+
+## Databricks CLI
+
+The Go CLI from [databricks/cli](https://github.com/databricks/cli), not the legacy PyPI
+`databricks-cli`. Two layers set it up:
+
+- **The binary comes from this image.** The `Dockerfile` pins `DATABRICKS_CLI_VERSION` and
+  `DATABRICKS_CLI_SHA256` and the build fails if the download does not match the hash. The
+  hash is written down at bump time rather than fetched during the build, because a sums file
+  fetched next to the tarball would change along with it (dc-6c06).
+- **The config and login come from the `core` Feature (1.5.0+).** It mounts the
+  `python-dev-databricks-config` volume at `~/.databricks` and sets
+  `DATABRICKS_CONFIG_FILE=/home/vscode/.databricks/.databrickscfg`, so the profiles file and
+  the OAuth `token-cache.json` sit together in the volume and survive rebuilds (dc-1li). On
+  claude-remote the config sets `auth_storage = plaintext` and a `default_profile` in its
+  `[__settings__]` section; pass `--profile` anyway.
+
+### Logging in and checking a login
+
+```bash
+databricks auth login --host <workspace-url> --profile <name>   # writes into the volume
+databricks auth profiles                                        # Valid = YES when usable
+```
+
+A rebuild does not need a new login. One is needed only when the refresh token itself
+expires. A routine refresh replaces the access token but keeps the same refresh token
+(observed 2026-10-14, dc-1li), so a copy of the volume stays usable until the next full login.
+
+**Check a login from a writable copy of the volume, never a read-only mount.** Read-only, the
+CLI cannot save the refreshed access token, so `auth profiles` reports `Valid NO` once the
+access token has expired even though the login is fine.
+
+`.devcontainer/backup/backup.sh` (claude-remote) copies `~/.databricks` offsite nightly and
+logs `Databricks CLI config: OK`. After a fresh login, a manual run puts the new token offsite
+the same day.
+
+### Bumping the version
+
+1. Read the release notes from the current version to the new one
+   (`gh api 'repos/databricks/cli/releases?per_page=40'`), looking for `Breaking` and for
+   changes to `auth`, profiles or `DATABRICKS_CONFIG_FILE`.
+2. Update both ARGs together. Take the hash from the release's
+   `databricks_cli_<version>_SHA256SUMS`, the `linux_amd64.tar.gz` line.
+3. Push to `main`; the image builds as in [Updating the Base Image](#updating-the-base-image).
+   Containers pick it up on rebuild ([Pulling Updates in Projects](#pulling-updates-in-projects)).
+4. In a rebuilt container, `databricks --version` shows the new version and
+   `databricks auth profiles` still shows the profile `Valid YES` with no new login.
+
+### Updating one live container without a rebuild
+
+The binary sits on the container's overlay, so this lasts until that container is rebuilt
+(which then installs the image's pinned version). Run one line at a time; stop if the
+checksum line does not print `OK`.
+
+```bash
+V=1.34.0
+cd /tmp
+curl -fsSLO "https://github.com/databricks/cli/releases/download/v${V}/databricks_cli_${V}_linux_amd64.tar.gz"
+curl -fsSLO "https://github.com/databricks/cli/releases/download/v${V}/databricks_cli_${V}_SHA256SUMS"
+grep linux_amd64.tar.gz databricks_cli_${V}_SHA256SUMS | sha256sum -c -
+sudo tar -xzf databricks_cli_${V}_linux_amd64.tar.gz -C /usr/local/bin databricks
+databricks --version
+databricks auth profiles
+```
+
+The config and login live in the volume, not next to the binary, so swapping the binary
+keeps the login.
 
 ## Troubleshooting
 
