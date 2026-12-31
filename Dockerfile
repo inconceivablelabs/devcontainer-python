@@ -175,8 +175,7 @@ ARG BEADS_VERSION=1.3.0
 RUN npm install -g @beads/bd@${BEADS_VERSION}
 
 # Install common Python development tools
-# uv: fast package manager; also a hard RUNTIME dep for Serena's LSP backend
-# (it launches language servers via uvx) and assumed by several project CLAUDE.mds.
+# uv: fast package manager, assumed by several project CLAUDE.mds.
 RUN pip install --no-cache-dir \
     poetry \
     pipx \
@@ -197,11 +196,6 @@ RUN pip install --no-cache-dir \
     
 # Set up paths for Claude native install, pipx, and npm-global
 ENV PATH="/home/${USERNAME}/.claude/bin:/home/${USERNAME}/.npm-global/bin:/home/${USERNAME}/.local/bin:${PATH}"
-
-# Install Serena (LSP-based symbol retrieval/refactor MCP server for CC dev work).
-# uv (above) is its hard runtime dep — the LSP backend launches language servers via uvx.
-ARG SERENA_VERSION=1.5.3
-RUN pipx install "serena-agent==${SERENA_VERSION}"
 
 # Create workspace directory
 WORKDIR /workspaces

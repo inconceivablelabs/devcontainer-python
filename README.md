@@ -14,7 +14,6 @@ Shared development container image for Python projects with Claude Code, Node.js
 - Databricks CLI (Go binary pinned by version and SHA256; auth state persists via core's `python-dev-databricks-config` volume; see [Databricks CLI](#databricks-cli))
 - Common Python tools: poetry, pipx, ruff, pyright, pre-commit, pytest, httpx, pydantic
 - Bun v1.3.14 (JS runtime/package manager; required by bun-based Claude Code plugins, e.g. telegram)
-- Serena (LSP-based symbol retrieval/refactor MCP server, via pipx)
 - Development utilities: git, gh, ripgrep, fd, jq, tmux, vim
 
 ## First-Time Host Setup
@@ -53,7 +52,7 @@ The reference config in `.devcontainer/devcontainer.json` includes the minimal s
 
 | Tier | Mechanism | Updates by | Examples |
 |------|-----------|------------|----------|
-| **Shared tools** | this base image | image rebuild + repull | python, node, serena, uv, git tooling, duckdb, databricks |
+| **Shared tools** | this base image | image rebuild + repull | python, node, uv, git tooling, duckdb, databricks |
 | **Shared config** | the `inconceivablelabs/devcontainer-core` Feature¹ | bumping/floating the Feature ref | shared mounts, `BEADS_*` env, volume-perms fix, serena setup, knowledge/skills + Dolt wiring |
 | **Project system tools** | a devcontainer Feature (or a thin `FROM <this image>` Dockerfile for tools with no Feature) | editing the project's `devcontainer.json` | terraform (`ghcr.io/devcontainers/features/terraform:1`) |
 | **Project language deps** | `uv.lock` / `requirements.txt` via the `install-deps` hook | editing the lockfile | the repo's own Python packages |
@@ -152,10 +151,6 @@ kill $(cat /home/vscode/.dolt-server/sql-server.pid)
 ```
 
 **Logs:** `/home/vscode/.dolt-server/sql-server.log`
-
-## Serena
-
-[Serena](https://github.com/oraios/serena) is an LSP-based MCP server for symbol-level code retrieval and refactoring, baked into the base image via `pipx` (pinned `SERENA_VERSION`; `uv` is its runtime dep for launching language servers). On container create, `postCreateCommand` runs `serena init` (idempotent global config) and registers Serena as an MCP server at **local scope** pinned to the single workspace (`claude mcp add serena --scope local -- serena start-mcp-server --context ide-assistant --project "$PWD"`). The symbol index warms lazily on first use. In the multi-project claude-remote host, Serena is NOT registered globally; activate it per-codebase on demand with `.devcontainer/new-serena-project.sh <path> [--index]`.
 
 ## Databricks CLI
 
