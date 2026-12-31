@@ -8,7 +8,7 @@
 # Still floating on purpose: apt packages and Node 22.x (security fixes arrive on rebuild) and
 # Claude Code (updates itself).
 # Bumping a tool: README "Updating a pinned tool". Change its version and SHA256 together.
-FROM mcr.microsoft.com/devcontainers/python:3.12-bookworm@sha256:810cf704128b9d4fa64dc14576335655340871e7a2c046bb08f7952549cb92c5
+FROM mcr.microsoft.com/devcontainers/python:3.15-bookworm@sha256:b8311f1315c58c26a06e05fb44fe3f649e1df1ecceb86646d8b9f6a95c94ad07
 
 # Arguments for user configuration
 ARG USERNAME=vscode
