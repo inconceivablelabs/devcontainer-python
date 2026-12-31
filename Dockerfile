@@ -78,10 +78,19 @@ RUN curl -fsSL "https://github.com/duckdb/duckdb/releases/download/v${DUCKDB_VER
 # Install Databricks CLI (the Go binary from github.com/databricks/cli, NOT the legacy
 # PyPI databricks-cli). Auth state persists across rebuilds via core's
 # python-dev-databricks-config volume + DATABRICKS_CONFIG_FILE (added in core 1.5.0, dc-1li).
+# The SHA256 is pinned here, not fetched from the release at build time: a sums file
+# fetched alongside the tarball would change with it, so only a hash written down at bump
+# time catches a release asset that was replaced later. It holds CaringBridge Databricks
+# auth (dc-6c06). On a version bump, take the new value from that release's
+# databricks_cli_<version>_SHA256SUMS (the linux_amd64.tar.gz line) and update both ARGs.
 ARG DATABRICKS_CLI_VERSION=1.34.0
-RUN curl -fsSL "https://github.com/databricks/cli/releases/download/v${DATABRICKS_CLI_VERSION}/databricks_cli_${DATABRICKS_CLI_VERSION}_linux_amd64.tar.gz" \
-    | tar -xz -C /usr/local/bin/ databricks \
-    && chmod +x /usr/local/bin/databricks
+ARG DATABRICKS_CLI_SHA256=1a3b54c354f410d87753b0b6e89619c8c263304d149fe56ba549a81395eec6cf
+RUN curl -fsSL -o /tmp/databricks-cli.tar.gz \
+        "https://github.com/databricks/cli/releases/download/v${DATABRICKS_CLI_VERSION}/databricks_cli_${DATABRICKS_CLI_VERSION}_linux_amd64.tar.gz" \
+    && echo "${DATABRICKS_CLI_SHA256}  /tmp/databricks-cli.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/databricks-cli.tar.gz -C /usr/local/bin/ databricks \
+    && chmod +x /usr/local/bin/databricks \
+    && rm /tmp/databricks-cli.tar.gz
 
 # Install yq (YAML processor)
 ARG YQ_VERSION=4.52.4
