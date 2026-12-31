@@ -1,0 +1,18 @@
+# Python tools baked into the image. Names only: the versions and hashes live in
+# requirements.txt, which Dependabot updates. Regenerate by hand with the command in its header.
+poetry
+pipx
+uv
+ruff
+pyright
+pre-commit
+pytest
+pytest-asyncio
+ipython
+httpx
+python-dotenv
+pydantic
+pandas
+numpy
+scipy
+matplotlib

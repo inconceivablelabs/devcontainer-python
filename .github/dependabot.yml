@@ -1,0 +1,41 @@
+version: 2
+updates:
+  # Base image digest in the Dockerfile.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # Wait a week before proposing a newly published version: a hijacked or broken release is
+    # most dangerous in its first days.
+    cooldown:
+      default-days: 7
+
+  # requirements.txt (compiled by uv from requirements.in). One PR for the whole set: each PR
+  # costs a full image build, and these tools are only ever shipped together.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # Wait a week before proposing a newly published version: a hijacked or broken release is
+    # most dangerous in its first days.
+    cooldown:
+      default-days: 7
+    groups:
+      python-tools:
+        patterns: ["*"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # Wait a week before proposing a newly published version: a hijacked or broken release is
+    # most dangerous in its first days.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+# Not covered: the binaries pinned by ARG in the Dockerfile (Dependabot cannot read those).
+# See README "Updating a pinned tool". dolt and bd must stay manual either way: they move in
+# lockstep with the dev-services stack.

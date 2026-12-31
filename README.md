@@ -127,6 +127,34 @@ docker pull ghcr.io/inconceivablelabs/devcontainer-python:latest
 devcontainer up --remove-existing-container
 ```
 
+## Updating a Pinned Tool
+
+Everything the image downloads is pinned, so a rebuild gives the same tools until someone
+changes a pin (dc-f8id). Apt packages, Node 22.x and Claude Code still float on purpose.
+
+| What | Where | Who updates it |
+|------|-------|----------------|
+| Base image | digest on the `FROM` line | Dependabot PR |
+| Python tools | `requirements.in` (names), `requirements.txt` (versions + hashes) | Dependabot PR |
+| GitHub Actions | commit SHAs in the workflow | Dependabot PR |
+| Downloaded binaries (AWS CLI, duckdb, rclone, databricks, ...) | `<TOOL>_VERSION` and `<TOOL>_SHA256` in the `Dockerfile` | By hand |
+| `bd` and `dolt` | `BEADS_VERSION`, `DOLT_VERSION` + `DOLT_SHA256` | By hand, together with the dev-services stack |
+
+Pull requests run the full build without publishing, so merge only on green.
+
+**A downloaded binary:** change the version and the hash together. GitHub lists each release
+file's hash:
+
+```bash
+gh api repos/<owner>/<repo>/releases/tags/<tag> --jq '.assets[] | "\(.name) \(.digest)"'
+```
+
+If the digest is `null` (older releases) or the file is not on GitHub (AWS CLI), download it
+and run `sha256sum` on it. A wrong hash fails the build at that step.
+
+**A new Python tool:** add its name to `requirements.in`, then run the `uv pip compile` command
+from the first lines of `requirements.txt`. Existing versions stay put unless you pass `--upgrade`.
+
 ## Dolt Server (Beads Backend)
 
 Beads v0.56+ uses Dolt as its storage backend. A shared Dolt SQL server starts automatically on container startup via `postStartCommand`.

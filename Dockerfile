@@ -1,6 +1,14 @@
 
 # Python + Node.js + Claude Code Development Container
-FROM mcr.microsoft.com/devcontainers/python:3.12-bookworm
+#
+# Pinning (dc-f8id): the base by digest, Python tools by requirements.txt with hashes, and every
+# downloaded binary by version + SHA256. An unpinned "latest" broke this build twice (npm
+# 2026-05-21, pipx 2026-12-31). Hashes are written down at bump time, never fetched during the
+# build: a sums file fetched next to the file would change along with it.
+# Still floating on purpose: apt packages and Node 22.x (security fixes arrive on rebuild) and
+# Claude Code (updates itself).
+# Bumping a tool: README "Updating a pinned tool". Change its version and SHA256 together.
+FROM mcr.microsoft.com/devcontainers/python:3.12-bookworm@sha256:810cf704128b9d4fa64dc14576335655340871e7a2c046bb08f7952549cb92c5
 
 # Arguments for user configuration
 ARG USERNAME=vscode
@@ -50,30 +58,42 @@ RUN ln -s /usr/bin/batcat /usr/local/bin/bat \
     && ln -s /usr/bin/fdfind /usr/local/bin/fd
 
 # Install AWS CLI v2 (must be done as root)
-RUN curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip" \
+ARG AWSCLI_VERSION=2.44.11
+ARG AWSCLI_SHA256=0a301c0340efc9c099938a41205bd11c29df8e130716497551e6d69a0c41ff4b
+RUN curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-${AWSCLI_VERSION}.zip" -o "awscliv2.zip" \
+    && echo "${AWSCLI_SHA256}  awscliv2.zip" | sha256sum -c - \
     && unzip awscliv2.zip \
     && ./aws/install \
     && rm -rf aws awscliv2.zip
 
 # Install rbw (unofficial Bitwarden CLI) for secrets management
 ARG RBW_VERSION=1.15.0
-RUN curl -fsSL "https://github.com/doy/rbw/releases/download/${RBW_VERSION}/rbw_${RBW_VERSION}_linux_amd64.tar.gz" \
-    | tar -xz -C /usr/local/bin/ rbw rbw-agent \
-    && chmod +x /usr/local/bin/rbw /usr/local/bin/rbw-agent
+ARG RBW_SHA256=d8174b0aeaccbcd80322ca41fb48bf2dbad8fc4d5d9c509c42bbb46d5e195395
+RUN curl -fsSL -o /tmp/dl "https://github.com/doy/rbw/releases/download/${RBW_VERSION}/rbw_${RBW_VERSION}_linux_amd64.tar.gz" \
+    && echo "${RBW_SHA256}  /tmp/dl" | sha256sum -c - \
+    && tar -xzf /tmp/dl -C /usr/local/bin/ rbw rbw-agent \
+    && chmod +x /usr/local/bin/rbw /usr/local/bin/rbw-agent \
+    && rm /tmp/dl
 
 # Install Dolt (version-controlled SQL database for Beads task tracking)
 # Lockstep: must equal the dev-services server image (dolthub/dolt-sql-server:<ver> in
 # dev-services compose.yml). A CLI older than the server cannot read its on-disk format (dc-11q).
 ARG DOLT_VERSION=2.3.5
-RUN curl -fsSL "https://github.com/dolthub/dolt/releases/download/v${DOLT_VERSION}/dolt-linux-amd64.tar.gz" \
-    | tar -xz -C /usr/local/bin/ --strip-components=2 dolt-linux-amd64/bin/dolt \
-    && chmod +x /usr/local/bin/dolt
+ARG DOLT_SHA256=c49d4c3e004cf1581ba0d4a00c5023a26f84eb2ec15d5fe876eed36d5343f463
+RUN curl -fsSL -o /tmp/dl "https://github.com/dolthub/dolt/releases/download/v${DOLT_VERSION}/dolt-linux-amd64.tar.gz" \
+    && echo "${DOLT_SHA256}  /tmp/dl" | sha256sum -c - \
+    && tar -xzf /tmp/dl -C /usr/local/bin/ --strip-components=2 dolt-linux-amd64/bin/dolt \
+    && chmod +x /usr/local/bin/dolt \
+    && rm /tmp/dl
 
 # Install DuckDB CLI (analytics database for CSV/Parquet/SQLite queries)
 ARG DUCKDB_VERSION=1.5.0
-RUN curl -fsSL "https://github.com/duckdb/duckdb/releases/download/v${DUCKDB_VERSION}/duckdb_cli-linux-amd64.gz" \
-    | gunzip > /usr/local/bin/duckdb \
-    && chmod +x /usr/local/bin/duckdb
+ARG DUCKDB_SHA256=0bc348ab9f244b23594c7a8bc7be4f87dddfde32e6d4fe722530cc27e6bd9536
+RUN curl -fsSL -o /tmp/dl "https://github.com/duckdb/duckdb/releases/download/v${DUCKDB_VERSION}/duckdb_cli-linux-amd64.gz" \
+    && echo "${DUCKDB_SHA256}  /tmp/dl" | sha256sum -c - \
+    && gunzip -c /tmp/dl > /usr/local/bin/duckdb \
+    && chmod +x /usr/local/bin/duckdb \
+    && rm /tmp/dl
 
 # Install Databricks CLI (the Go binary from github.com/databricks/cli, NOT the legacy
 # PyPI databricks-cli). Auth state persists across rebuilds via core's
@@ -94,38 +114,54 @@ RUN curl -fsSL -o /tmp/databricks-cli.tar.gz \
 
 # Install yq (YAML processor)
 ARG YQ_VERSION=4.52.4
+ARG YQ_SHA256=0c4d965ea944b64b8fddaf7f27779ee3034e5693263786506ccd1c120f184e8c
 RUN curl -fsSL "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64" \
     -o /usr/local/bin/yq \
+    && echo "${YQ_SHA256}  /usr/local/bin/yq" | sha256sum -c - \
     && chmod +x /usr/local/bin/yq
 
 # Install sd (sed alternative with simpler syntax)
 ARG SD_VERSION=1.1.0
-RUN curl -fsSL "https://github.com/chmln/sd/releases/download/v${SD_VERSION}/sd-v${SD_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
-    | tar -xz --strip-components=1 -C /usr/local/bin/ --wildcards '*/sd' \
-    && chmod +x /usr/local/bin/sd
+ARG SD_SHA256=02f00f4777d43e8e95b7b8d49e1a0d6e502fed4b8e79c1c8b8063857a30caa2e
+RUN curl -fsSL -o /tmp/dl "https://github.com/chmln/sd/releases/download/v${SD_VERSION}/sd-v${SD_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+    && echo "${SD_SHA256}  /tmp/dl" | sha256sum -c - \
+    && tar -xzf /tmp/dl --strip-components=1 -C /usr/local/bin/ --wildcards '*/sd' \
+    && chmod +x /usr/local/bin/sd \
+    && rm /tmp/dl
 
 # Install xh (modern HTTP client)
 ARG XH_VERSION=0.25.3
-RUN curl -fsSL "https://github.com/ducaale/xh/releases/download/v${XH_VERSION}/xh-v${XH_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
-    | tar -xz --strip-components=1 -C /usr/local/bin/ --wildcards '*/xh' \
-    && chmod +x /usr/local/bin/xh
+ARG XH_SHA256=fc738e616b327e7a10256e206c78073bfeed95d73af6ba9ced4c5eb20ac8d717
+RUN curl -fsSL -o /tmp/dl "https://github.com/ducaale/xh/releases/download/v${XH_VERSION}/xh-v${XH_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+    && echo "${XH_SHA256}  /tmp/dl" | sha256sum -c - \
+    && tar -xzf /tmp/dl --strip-components=1 -C /usr/local/bin/ --wildcards '*/xh' \
+    && chmod +x /usr/local/bin/xh \
+    && rm /tmp/dl
 
 # Install eza (modern ls replacement)
 ARG EZA_VERSION=0.23.4
-RUN curl -fsSL "https://github.com/eza-community/eza/releases/download/v${EZA_VERSION}/eza_x86_64-unknown-linux-musl.tar.gz" \
-    | tar -xz -C /usr/local/bin/ ./eza \
-    && chmod +x /usr/local/bin/eza
+ARG EZA_SHA256=d231bb3ee33b08c76279b5888845dceb7034d055c42bb9be46dbe0dae39394df
+RUN curl -fsSL -o /tmp/dl "https://github.com/eza-community/eza/releases/download/v${EZA_VERSION}/eza_x86_64-unknown-linux-musl.tar.gz" \
+    && echo "${EZA_SHA256}  /tmp/dl" | sha256sum -c - \
+    && tar -xzf /tmp/dl -C /usr/local/bin/ ./eza \
+    && chmod +x /usr/local/bin/eza \
+    && rm /tmp/dl
 
 # Install delta (git diff viewer)
 ARG DELTA_VERSION=0.18.2
-RUN curl -fsSL "https://github.com/dandavison/delta/releases/download/${DELTA_VERSION}/delta-${DELTA_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
-    | tar -xz --strip-components=1 -C /usr/local/bin/ --wildcards '*/delta' \
-    && chmod +x /usr/local/bin/delta
+ARG DELTA_SHA256=b7ea845004762358a00ef9127dd9fd723e333c7e4b9cb1da220c3909372310ee
+RUN curl -fsSL -o /tmp/dl "https://github.com/dandavison/delta/releases/download/${DELTA_VERSION}/delta-${DELTA_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+    && echo "${DELTA_SHA256}  /tmp/dl" | sha256sum -c - \
+    && tar -xzf /tmp/dl --strip-components=1 -C /usr/local/bin/ --wildcards '*/delta' \
+    && chmod +x /usr/local/bin/delta \
+    && rm /tmp/dl
 
 # Install rclone (cloud-storage sync, used by personal-assistant backup cron)
 ARG RCLONE_VERSION=1.74.1
+ARG RCLONE_SHA256=67df3059a6233b6e32e604bcd637654bb294ff86291b65ede77123e94818d911
 RUN curl -fsSL "https://github.com/rclone/rclone/releases/download/v${RCLONE_VERSION}/rclone-v${RCLONE_VERSION}-linux-amd64.zip" \
     -o /tmp/rclone.zip \
+    && echo "${RCLONE_SHA256}  /tmp/rclone.zip" | sha256sum -c - \
     && unzip -j /tmp/rclone.zip "rclone-v${RCLONE_VERSION}-linux-amd64/rclone" -d /usr/local/bin/ \
     && chmod +x /usr/local/bin/rclone \
     && rm /tmp/rclone.zip
@@ -137,8 +173,10 @@ RUN curl -fsSL "https://github.com/rclone/rclone/releases/download/v${RCLONE_VER
 # ~/.bun install does NOT (see dc-h8b). Standard glibc x64 build; the -baseline
 # variant is only for CPUs without AVX2.
 ARG BUN_VERSION=1.3.14
+ARG BUN_SHA256=951ee2aee855f08595aeec6225226a298d3fea83a3dcd6465c09cbccdf7e848f
 RUN curl -fsSL "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-linux-x64.zip" \
     -o /tmp/bun.zip \
+    && echo "${BUN_SHA256}  /tmp/bun.zip" | sha256sum -c - \
     && unzip -j /tmp/bun.zip '*/bun' -d /usr/local/bin/ \
     && chmod +x /usr/local/bin/bun \
     && ln -s /usr/local/bin/bun /usr/local/bin/bunx \
@@ -176,23 +214,9 @@ RUN npm install -g @beads/bd@${BEADS_VERSION}
 
 # Install common Python development tools
 # uv: fast package manager, assumed by several project CLAUDE.mds.
-RUN pip install --no-cache-dir \
-    poetry \
-    pipx \
-    uv \
-    ruff \
-    pyright \
-    pre-commit \
-    pytest \
-    pytest-asyncio \
-    ipython \
-    httpx \
-    python-dotenv \
-    pydantic \
-    pandas \
-    numpy \
-    scipy \
-    matplotlib
+# Versions and hashes are in requirements.txt (compiled from requirements.in).
+RUN --mount=type=bind,source=requirements.txt,target=/tmp/requirements.txt \
+    pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt
     
 # Set up paths for Claude native install, pipx, and npm-global
 ENV PATH="/home/${USERNAME}/.claude/bin:/home/${USERNAME}/.npm-global/bin:/home/${USERNAME}/.local/bin:${PATH}"
