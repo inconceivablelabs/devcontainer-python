@@ -9,6 +9,11 @@ updates:
     # most dangerous in its first days.
     cooldown:
       default-days: 7
+    # Digest refreshes of the same tag only. A new Python (3.12 -> 3.15 was the first proposal,
+    # and it failed the build) is our decision: requirements.txt is compiled for 3.12.
+    ignore:
+      - dependency-name: "devcontainers/python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   # requirements.txt (compiled by uv from requirements.in). One PR for the whole set: each PR
   # costs a full image build, and these tools are only ever shipped together.
